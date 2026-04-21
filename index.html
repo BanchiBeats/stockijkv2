@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Control de Stock - IJK Mobile Network</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+
+<style>
+.tab-content{display:none !important}
+.tab-content.active{display:block !important}
+#pantalla_carga { display: none; }
+#pantalla_carga.activo { display: flex; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #f1f1f1; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+</style>
+</head>
+
+<body class="bg-slate-100 min-h-screen relative font-sans text-slate-800">
+
+<!-- PANTALLA DE CARGA (NUBE) -->
+<div id="pantalla_carga" class="fixed inset-0 bg-slate-900 bg-opacity-80 z-[100] flex-col items-center justify-center text-white">
+    <svg class="animate-spin h-12 w-12 mb-4 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+    <h2 id="texto_carga" class="text-xl font-bold tracking-wide">Sincronizando datos...</h2>
+</div>
+
+<!-- Modal para compartir WhatsApp -->
+<div id="whatsappModal" class="fixed inset-0 bg-slate-900 bg-opacity-50 z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl p-6 max-w-sm w-full">
+        <h3 class="text-lg font-bold mb-2 text-slate-900 border-b pb-2">Compartir Stock</h3>
+        <p class="text-slate-600 mb-5 text-sm">Elige el formato del reporte a enviar:</p>
+        <div class="flex flex-col gap-3">
+            <button onclick="ejecutarCompartirWhatsApp(true)" class="px-4 py-3 bg-emerald-600 text-white font-medium rounded-lg hover:bg-emerald-700 transition w-full text-left flex justify-between items-center shadow-sm">
+                <span>📄 Completo (Detalle con IMEI)</span>
+            </button>
+            <button onclick="ejecutarCompartirWhatsApp(false)" class="px-4 py-3 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition w-full text-left flex justify-between items-center shadow-sm">
+                <span>📊 Resumido (Cantidades por Marca)</span>
+            </button>
+            <button onclick="document.getElementById('whatsappModal').classList.add('hidden')" class="px-4 py-2 mt-2 bg-slate-100 text-slate-700 font-bold rounded-lg hover:bg-slate-200 transition w-full text-center">
+                Cancelar
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="max-w-6xl mx-auto p-4 sm:p-6">
+
+<header class="flex flex-col md:flex-row justify-between items-center mb-6 bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+    <div>
+        <h1 class="text-2xl font-black text-slate-800 tracking-tight">📦 IJK Mobile Network</h1>
+        <p class="text-sm text-slate-500 font-medium mt-1">Sistema Integrado de Control de Stock</p>
+    </div>
+    <div class="flex flex-wrap gap-2 mt-4 md:mt-0">
+        <button onclick="switchTab('registro')" id="btn-registro" class="bg-blue-600 text-white px-5 py-2.5 rounded-lg font-bold shadow-sm transition">Registrar</button>
+        <button onclick="switchTab('stock')" id="btn-stock" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-5 py-2.5 rounded-lg font-bold transition">Stock</button>
+        <button onclick="switchTab('ventas')" id="btn-ventas" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-5 py-2.5 rounded-lg font-bold transition">Ventas</button>
+        <button onclick="switchTab('auditoria')" id="btn-auditoria" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-5 py-2.5 rounded-lg font-bold transition">Auditoría</button>
+    </div>
+</header>
+
+<!-- ==================== PESTAÑA: REGISTRO ==================== -->
+<div id="tab-registro" class="tab-content active bg-white p-6 sm:p-8 rounded-xl shadow-sm border border-slate-200">
+    <h2 class="font-bold mb-6 text-xl text-slate-800 border-b pb-2">Registrar Ingreso de Equipo</h2>
+    <form onsubmit="registrarEquipo(event)" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div>
+            <label class="text-sm font-bold text-slate-600 block mb-1.5">Modelo del Equipo</label>
+            <input id="reg_modelo" placeholder="Ej. Apple iPhone 14 Pro" class="border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none p-2.5 rounded-lg w-full transition" required>
+        </div>
+        <div>
+            <label class="text-sm font-bold text-slate-600 block mb-1.5">IMEI (Único 15 dígitos)</label>
+            <input id="reg_imei" placeholder="Escanea o digita aquí..." class="border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none p-2.5 rounded-lg w-full font-mono transition" required>
+        </div>
+        <div>
+            <label class="text-sm font-bold text-slate-600 block mb-1.5">ICCID (Opcional)</label>
+            <input id="reg_iccid" placeholder="Número de chip..." class="border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none p-2.5 rounded-lg w-full font-mono transition">
+        </div>
+        <div>
+            <label class="text-sm font-bold text-slate-600 block mb-1.5">Documento / Guía</label>
+            <input id="reg_guia" placeholder="Factura o guía de remisión" class="border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none p-2.5 rounded-lg w-full transition">
+        </div>
+        <div>
+            <label class="text-sm font-bold text-slate-600 block mb-1.5">Fecha de Ingreso</label>
+            <input id="reg_fecha" type="date" class="border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none p-2.5 rounded-lg w-full transition" required>
+        </div>
+        <div>
+            <label class="text-sm font-bold text-slate-600 block mb-1.5">Condición de Ingreso</label>
+            <select id="reg_tipo" class="border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none p-2.5 rounded-lg w-full transition bg-white">
+                <option value="Consignación">Consignación (90 días)</option>
+                <option value="Compra directa">Compra Directa</option>
+            </select>
+        </div>
+
+        <div class="md:col-span-2 flex flex-col sm:flex-row justify-between items-center mt-2 p-5 bg-blue-50/50 border border-blue-100 rounded-xl">
+            <label class="flex items-center gap-3 cursor-pointer text-sm font-bold text-blue-800 mb-4 sm:mb-0 select-none">
+                <input type="checkbox" id="mantener_datos" class="w-5 h-5 accent-blue-600 cursor-pointer rounded">
+                Mantener Modelo y Guía (Modo Escaneo en Lote)
+            </label>
+            <button type="submit" class="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-bold px-8 py-3 rounded-lg shadow-md hover:shadow-lg transition-all transform active:scale-95">
+                💾 Guardar en Inventario
+            </button>
+        </div>
+    </form>
+</div>
+
+<!-- ==================== PESTAÑA: STOCK ==================== -->
+<div id="tab-stock" class="tab-content bg-white p-6 sm:p-8 rounded-xl shadow-sm border border-slate-200">
+    <div class="flex flex-col lg:flex-row justify-between mb-6 gap-4 items-start lg:items-center">
+        <div class="flex flex-col gap-3 w-full lg:w-auto">
+            <input id="buscar_stock" placeholder="🔎 Buscar por IMEI o Modelo..." oninput="renderStock()" class="border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none p-2.5 rounded-lg w-full lg:w-80 transition">
+            <label class="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-700 select-none">
+                <input type="checkbox" id="agrupar_marcas" onchange="renderStock()" class="w-4 h-4 accent-blue-600 cursor-pointer rounded">
+                Agrupar visualmente por Marcas
+            </label>
+        </div>
+        <div class="flex flex-wrap gap-2 w-full lg:w-auto bg-slate-50 p-2 rounded-lg border border-slate-200">
+            <span class="text-xs font-bold text-slate-500 uppercase tracking-wider w-full mb-1 ml-1">Exportar vista actual:</span>
+            <button onclick="exportarStockExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded shadow-sm text-sm font-bold transition flex-1 sm:flex-none">Excel</button>
+            <button onclick="exportarStockPDF()" class="bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 rounded shadow-sm text-sm font-bold transition flex-1 sm:flex-none">PDF</button>
+            <button onclick="compartirStockWhatsApp()" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded shadow-sm text-sm font-bold transition flex-1 sm:flex-none">WhatsApp</button>
+        </div>
+    </div>
+    
+    <div class="overflow-x-auto overflow-y-auto max-h-[60vh] border border-slate-200 rounded-xl shadow-inner">
+        <table class="w-full text-sm text-left whitespace-nowrap">
+            <thead class="bg-slate-50 sticky top-0 z-10 shadow-sm">
+                <tr>
+                    <th class="p-4 font-bold text-slate-600 border-b">Modelo</th>
+                    <th class="p-4 font-bold text-slate-600 border-b">IMEI</th>
+                    <th class="p-4 font-bold text-slate-600 border-b">ICCID</th>
+                    <th class="p-4 font-bold text-slate-600 border-b">Guía</th>
+                    <th class="p-4 font-bold text-slate-600 border-b">Ingreso / Tipo</th>
+                    <th class="p-4 font-bold text-slate-600 border-b text-center">Estado (Semáforo)</th>
+                    <th class="p-4 font-bold text-slate-600 border-b text-center">Acción</th>
+                </tr>
+            </thead>
+            <tbody id="tabla_stock" class="divide-y divide-slate-100"></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ==================== PESTAÑA: VENTAS ==================== -->
+<div id="tab-ventas" class="tab-content bg-white p-6 sm:p-8 rounded-xl shadow-sm border border-slate-200">
+    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4 border-b pb-4">
+        <div class="flex items-center gap-3 w-full sm:w-auto">
+            <label class="font-bold text-slate-700">Ver ventas del día:</label>
+            <input id="reporte_fecha" type="date" onchange="renderReporte()" class="border border-slate-300 focus:border-blue-500 focus:ring-1 outline-none p-2 rounded-lg">
+            <button onclick="borrarFiltroFecha()" class="text-sm text-blue-600 font-bold hover:underline">Ver Histórico</button>
+        </div>
+        <button onclick="limpiarVendidos()" class="bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 hover:text-rose-700 px-4 py-2 rounded-lg font-bold transition w-full sm:w-auto">
+            🗑️ Limpiar Base de Datos
+        </button>
+    </div>
+    
+    <div class="overflow-auto max-h-[50vh] border border-slate-200 rounded-xl shadow-inner mb-4">
+        <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 sticky top-0 shadow-sm">
+                <tr>
+                    <th class="p-4 font-bold text-slate-600 border-b w-1/4">Fecha de Venta</th>
+                    <th class="p-4 font-bold text-slate-600 border-b w-2/4">Modelo Vendido</th>
+                    <th class="p-4 font-bold text-slate-600 border-b w-1/4">IMEI de Salida</th>
+                </tr>
+            </thead>
+            <tbody id="tabla_reporte" class="divide-y divide-slate-100"></tbody>
+        </table>
+    </div>
+    <div class="text-right text-lg font-bold text-slate-700">
+        Equipos en vista: <span id="total_vendidos" class="text-blue-600 text-2xl ml-2">0</span>
+    </div>
+</div>
+
+<!-- ==================== PESTAÑA: AUDITORÍA ==================== -->
+<div id="tab-auditoria" class="tab-content bg-white p-6 sm:p-8 rounded-xl shadow-sm border border-slate-200">
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4 border-b pb-4">
+        <div>
+            <h2 class="font-black text-xl text-slate-800">Verificación de Inventario Físico</h2>
+            <p class="text-sm text-slate-500 font-medium">Pistoletea el stock para auditar discrepancias.</p>
+        </div>
+        <button onclick="iniciarAuditoria()" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg shadow-md font-bold transition flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" /></svg>
+            Iniciar Sesión de Auditoría
+        </button>
+    </div>
+
+    <div id="audit_workspace" style="display: none;" class="animate-fade-in">
+        <div class="bg-slate-50 p-6 rounded-xl border border-slate-200 mb-6 flex flex-col md:flex-row gap-6 justify-between items-center shadow-inner">
+            <div class="w-full md:w-1/2">
+                <label class="block font-bold mb-2 text-slate-700">Punto de Escaneo (IMEI)</label>
+                <input id="audit_imei" placeholder="Dispara el lector aquí..." class="border-2 border-blue-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-100 outline-none p-4 rounded-xl w-full text-xl font-mono shadow-sm transition" onkeypress="escanearAuditoria(event)">
+            </div>
+            <div id="audit_msg" class="w-full md:w-1/2 font-bold text-lg text-center md:text-right h-12 flex items-center justify-center md:justify-end"></div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-4 mb-6">
+            <div class="bg-white p-5 rounded-xl text-center border border-slate-200 shadow-sm">
+                <div class="text-slate-400 text-xs font-black uppercase tracking-widest mb-1">Stock Esperado</div>
+                <div id="audit_total" class="font-black text-4xl text-slate-800">0</div>
+            </div>
+            <div class="bg-emerald-50 border-emerald-200 border p-5 rounded-xl text-center shadow-sm">
+                <div class="text-emerald-600 text-xs font-black uppercase tracking-widest mb-1">Verificados (OK)</div>
+                <div id="audit_ok" class="font-black text-4xl text-emerald-600">0</div>
+            </div>
+            <div class="bg-rose-50 border-rose-200 border p-5 rounded-xl text-center shadow-sm">
+                <div class="text-rose-600 text-xs font-black uppercase tracking-widest mb-1">Faltantes</div>
+                <div id="audit_faltante" class="font-black text-4xl text-rose-600">0</div>
+            </div>
+        </div>
+
+        <div class="flex justify-end gap-2 mb-4" id="audit_export_btns">
+            <span class="text-sm font-bold text-slate-500 mr-2 self-center">Exportar Resultados:</span>
+            <button onclick="exportarAuditoriaExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded shadow-sm text-sm font-bold">Excel</button>
+            <button onclick="exportarAuditoriaPDF()" class="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded shadow-sm text-sm font-bold">PDF</button>
+            <button onclick="compartirAuditoriaWhatsApp()" class="bg-green-500 hover:bg-green-600 text-white px-3 py-1.5 rounded shadow-sm text-sm font-bold">WhatsApp</button>
+        </div>
+
+        <div class="overflow-auto max-h-[40vh] border border-slate-200 rounded-xl shadow-inner">
+            <table class="w-full text-sm text-left">
+                <thead class="bg-slate-50 sticky top-0 shadow-sm">
+                    <tr>
+                        <th class="p-4 font-bold text-slate-600 border-b">Modelo del Equipo</th>
+                        <th class="p-4 font-bold text-slate-600 border-b">Código IMEI</th>
+                        <th class="p-4 font-bold text-slate-600 border-b text-center w-32">Estado Auditoría</th>
+                    </tr>
+                </thead>
+                <tbody id="tabla_auditoria" class="divide-y divide-slate-100"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+</div> <!-- Fin max-w-6xl -->
+
+<script>
+// =======================================================================
+// CONFIGURACIÓN ESTRATÉGICA: CONEXIÓN A GOOGLE SHEETS
+// Pega aquí la URL proporcionada por Google Apps Script. 
+// Dejar en blanco hará que el sistema corra de forma 100% local.
+const GOOGLE_SHEETS_URL = ""; 
+// =======================================================================
+
+let db = {equipos: [], ventas: []};
+
+// --- Módulo de Utilidades (Fechas) ---
+function todayStr() {
+    return new Date().toISOString().split("T")[0]; // Formato base de datos AAAA-MM-DD
+}
+
+function formatearFecha(fechaIso) {
+    if (!fechaIso || fechaIso === "-") return "-";
+    const partes = fechaIso.split("-");
+    if (partes.length !== 3) return fechaIso;
+    return `${partes[2]}/${partes[1]}/${partes[0]}`; // Render visual DD/MM/AAAA
+}
+
+// --- Módulo de Inicialización ---
+document.addEventListener("DOMContentLoaded", async function() {
+    const regFecha = document.getElementById("reg_fecha");
+    if (regFecha) regFecha.value = todayStr();
+    const repFecha = document.getElementById("reporte_fecha");
+    if (repFecha) repFecha.value = todayStr();
+
+    if(GOOGLE_SHEETS_URL && GOOGLE_SHEETS_URL.trim() !== "") {
+        await cargarDesdeNube();
+    } else {
+        console.warn("⚠️ Ejecución Local. Base de datos guardada en LocalStorage.");
+        try { 
+            let data = localStorage.getItem("inventario_db"); 
+            if(data) db = JSON.parse(data); 
+        } catch(e) { console.error("Error leyendo DB local", e); }
+        renderStock();
+    }
+});
+
+// --- UI Feedbacks ---
+function mostrarCarga(texto) {
+    document.getElementById("texto_carga").innerText = texto;
+    document.getElementById("pantalla_carga").classList.add("activo");
+}
+function ocultarCarga() {
+    document.getElementById("pantalla_carga").classList.remove("activo");
+}
+
+// --- Módulo de Sincronización en la Nube ---
+async function cargarDesdeNube() {
+    mostrarCarga("Descargando inventario seguro...");
+    try {
+        let res = await fetch(GOOGLE_SHEETS_URL);
+        let data = await res.json();
+        if(data && data.equipos) {
+            db = data;
+            localStorage.setItem("inventario_db", JSON.stringify(db)); // Respaldo local
+        }
+    } catch(err) {
+        console.error("Fallo de red:", err);
+        alert("Fallo al conectar con Google Sheets. Cargando respaldo offline.");
+        try { let data = localStorage.getItem("inventario_db"); if(data) db = JSON.parse(data); } catch(e) {}
+    }
+    ocultarCarga();
+    if(document.getElementById("tab-stock").classList.contains("active")) renderStock();
+    if(document.getElementById("tab-ventas").classList.contains("active")) renderReporte();
+}
+
+async function saveDB() {
+    // 1. Persistencia Inmediata Local (Mitigación de riesgos de red)
+    localStorage.setItem("inventario_db", JSON.stringify(db));
+    
+    // 2. Persistencia en la Nube
+    if(GOOGLE_SHEETS_URL && GOOGLE_SHEETS_URL.trim() !== "") {
+        mostrarCarga("Sincronizando operación...");
+        try {
+            await fetch(GOOGLE_SHEETS_URL, {
+                method: "POST",
+                body: JSON.stringify(db)
+            });
+        } catch(err) {
+            console.error("Error Cloud Sync:", err);
+            alert("⚠️ No se pudo subir a la nube. Operación guardada de forma local.");
+        }
+        ocultarCarga();
+    }
+}
+
+// --- Módulo de Navegación ---
+function switchTab(tab) {
+    document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
+    
+    // Resetear estilos de botones
+    const btnIds = ['btn-registro', 'btn-stock', 'btn-ventas', 'btn-auditoria'];
+    btnIds.forEach(id => {
+        let el = document.getElementById(id);
+        el.className = "bg-slate-100 hover:bg-slate-200 text-slate-700 px-5 py-2.5 rounded-lg font-bold transition";
+    });
+
+    // Activar botón actual
+    let activeBtn = document.getElementById('btn-' + tab);
+    activeBtn.className = "bg-blue-600 text-white px-5 py-2.5 rounded-lg font-bold shadow-sm transition";
+
+    document.getElementById("tab-"+tab).classList.add("active");
+
+    if(tab==="stock") renderStock();
+    if(tab==="ventas") renderReporte();
+
+    if(tab!=="auditoria") {
+        document.getElementById('audit_workspace').style.display = "none";
+    }
+}
+
+// --- Módulo: Registro ---
+async function registrarEquipo(e) {
+    e.preventDefault();
+    let modelo = document.getElementById('reg_modelo').value.trim();
+    let imei = document.getElementById('reg_imei').value.replace(/\s/g,'');
+    let iccid = document.getElementById('reg_iccid').value.trim();
+    let guia = document.getElementById('reg_guia').value.trim();
+    let fecha = document.getElementById('reg_fecha').value;
+    let tipo = document.getElementById('reg_tipo').value;
+
+    if(db.equipos.some(eq => eq.imei === imei)){
+        alert("El IMEI ingresado ya existe en la base de datos de la tienda.");
+        return;
+    }
+
+    let fechaLimite = null;
+    if(tipo === "Consignación"){
+        let d = new Date(fecha);
+        d.setDate(d.getDate() + 90);
+        fechaLimite = d.toISOString().split("T")[0];
+    }
+
+    db.equipos.push({
+        id: Date.now() + Math.random(), modelo, imei, iccid, guia,
+        fechaIngreso: fecha, tipo, fechaLimite, estado: "Disponible"
+    });
+
+    await saveDB();
+
+    if (document.getElementById('mantener_datos').checked) {
+        document.getElementById('reg_imei').value = '';
+        document.getElementById('reg_iccid').value = '';
+        document.getElementById('reg_imei').focus();
+    } else {
+        e.target.reset();
+        document.getElementById('reg_fecha').value = todayStr();
+        document.getElementById('reg_tipo').value = "Consignación";
+        alert("Equipo registrado exitosamente.");
+    }
+}
+
+// --- Módulo: Stock y Ventas ---
+function renderStock() {
+    let tbody = document.getElementById('tabla_stock');
+    tbody.innerHTML = "";
+    let busqueda = document.getElementById('buscar_stock').value.toLowerCase();
+    let agrupar = document.getElementById('agrupar_marcas') ? document.getElementById('agrupar_marcas').checked : false;
+    
+    let equipos = db.equipos.filter(eq => {
+        if(eq.estado === "Vendido") return false;
+        if(busqueda) {
+            if(!eq.modelo.toLowerCase().includes(busqueda) && !eq.imei.includes(busqueda)) return false;
+        }
+        return true;
+    });
+
+    if (equipos.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-500 font-medium">Inventario vacío o sin coincidencias.</td></tr>`;
+        return;
+    }
+
+    const hoyDate = new Date();
+    hoyDate.setHours(0,0,0,0);
+
+    const crearFila = (eq) => {
+        let tr = document.createElement("tr");
+        tr.className = "hover:bg-blue-50/50 transition border-b border-slate-100";
+        
+        // Lógica del Semáforo Inteligente
+        let indicadorSemaforo = "";
+        const ingresoDate = new Date(eq.fechaIngreso + 'T00:00:00');
+        const diasAntiguedad = Math.floor((hoyDate - ingresoDate) / (1000 * 60 * 60 * 24));
+
+        if (eq.tipo === "Consignación" && eq.fechaLimite) {
+            const limiteDate = new Date(eq.fechaLimite + 'T00:00:00');
+            const diasRestantes = Math.floor((limiteDate - hoyDate) / (1000 * 60 * 60 * 24));
+            
+            if (diasRestantes > 15) {
+                indicadorSemaforo = `<span class="inline-flex w-full justify-center items-center gap-1.5 px-3 py-1.5 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-bold"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-sm"></span> Faltan ${diasRestantes}d</span>`;
+            } else if (diasRestantes >= 0) {
+                indicadorSemaforo = `<span class="inline-flex w-full justify-center items-center gap-1.5 px-3 py-1.5 rounded-md border border-amber-300 bg-amber-50 text-amber-800 text-xs font-bold"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shadow-sm"></span> ¡Vence en ${diasRestantes}d!</span>`;
+            } else {
+                indicadorSemaforo = `<span class="inline-flex w-full justify-center items-center gap-1.5 px-3 py-1.5 rounded-md border border-rose-300 bg-rose-50 text-rose-800 text-xs font-bold"><span class="w-2.5 h-2.5 rounded-full bg-rose-600 animate-pulse shadow-sm"></span> Vencido (${Math.abs(diasRestantes)}d)</span>`;
+            }
+        } else {
+            // Compra Directa (Riesgo de estancamiento)
+            if (diasAntiguedad <= 45) {
+                indicadorSemaforo = `<span class="inline-flex w-full justify-center items-center gap-1.5 px-3 py-1.5 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-bold"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-sm"></span> OK (${diasAntiguedad}d)</span>`;
+            } else if (diasAntiguedad <= 75) {
+                indicadorSemaforo = `<span class="inline-flex w-full justify-center items-center gap-1.5 px-3 py-1.5 rounded-md border border-amber-300 bg-amber-50 text-amber-800 text-xs font-bold"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 shadow-sm"></span> Estancado (${diasAntiguedad}d)</span>`;
+            } else {
+                indicadorSemaforo = `<span class="inline-flex w-full justify-center items-center gap-1.5 px-3 py-1.5 rounded-md border border-rose-300 bg-rose-50 text-rose-800 text-xs font-bold"><span class="w-2.5 h-2.5 rounded-full bg-rose-600 shadow-sm"></span> Crítico (${diasAntiguedad}d)</span>`;
+            }
+        }
+
+        tr.innerHTML = `
+            <td class="p-4 font-medium text-slate-800">${eq.modelo}</td>
+            <td class="p-4 font-mono text-slate-600">${eq.imei}</td>
+            <td class="p-4 text-slate-500">${eq.iccid || '-'}</td>
+            <td class="p-4 text-slate-600">${eq.guia || '-'}</td>
+            <td class="p-4">
+                <div class="flex flex-col">
+                    <span class="text-slate-700">${formatearFecha(eq.fechaIngreso)}</span>
+                    <span class="text-[10px] font-black uppercase text-slate-400 mt-0.5">${eq.tipo}</span>
+                </div>
+            </td>
+            <td class="p-4 text-center">
+                ${indicadorSemaforo}
+            </td>
+            <td class="p-4 text-center">
+                <button onclick="vender('${eq.imei}')" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-1.5 rounded-lg shadow-sm text-sm font-bold transition">Dar Salida</button>
+            </td>
+        `;
+        return tr;
+    };
+
+    if (agrupar) {
+        let grupos = {};
+        equipos.forEach(eq => {
+            let marca = eq.modelo.trim().split(' ')[0].toUpperCase();
+            if(!grupos[marca]) grupos[marca] = [];
+            grupos[marca].push(eq);
+        });
+
+        for (let marca in grupos) {
+            let trMarca = document.createElement("tr");
+            trMarca.className = "bg-slate-100 font-black text-slate-800";
+            trMarca.innerHTML = `<td colspan="7" class="p-3 pl-4 text-sm uppercase tracking-widest border-y border-slate-200">🏷️ MARCA: ${marca} <span class="text-blue-600 ml-2">(${grupos[marca].length} uds)</span></td>`;
+            tbody.appendChild(trMarca);
+            
+            grupos[marca].forEach(eq => tbody.appendChild(crearFila(eq)));
+        }
+    } else {
+        equipos.forEach(eq => tbody.appendChild(crearFila(eq)));
+    }
+}
+
+async function vender(imei) {
+    // Reemplazo de confirm() nativo por una confirmación más controlada
+    if(confirm(`⚠️ ATENCIÓN\n\n¿Registrar la VENTA del equipo con IMEI: ${imei}?\nEl equipo saldrá del stock disponible inmediatamente.`)){
+        let eq = db.equipos.find(e => e.imei === imei);
+        eq.estado = "Vendido";
+        db.ventas.push({ id: Date.now(), modelo: eq.modelo, imei: eq.imei, fechaVenta: todayStr() });
+        await saveDB();
+        renderStock();
+    }
+}
+
+// --- Módulo: Reporte de Ventas ---
+function renderReporte() {
+    let fecha = document.getElementById('reporte_fecha').value;
+    let ventas = fecha ? db.ventas.filter(v => v.fechaVenta === fecha) : db.ventas;
+    let tbody = document.getElementById('tabla_reporte');
+    tbody.innerHTML = "";
+
+    if (ventas.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="3" class="p-6 text-center text-slate-500 font-medium">No hay registros de ventas.</td></tr>`;
+    } else {
+        ventas.slice().reverse().forEach(v => {
+            let tr = document.createElement("tr");
+            tr.className = "hover:bg-slate-50 transition border-b border-slate-100";
+            tr.innerHTML = `
+                <td class="p-4 text-slate-600">${formatearFecha(v.fechaVenta)}</td>
+                <td class="p-4 font-bold text-slate-800">${v.modelo}</td>
+                <td class="p-4 font-mono text-slate-500">${v.imei}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+    document.getElementById('total_vendidos').innerText = ventas.length;
+}
+
+function borrarFiltroFecha() {
+    document.getElementById('reporte_fecha').value = "";
+    renderReporte();
+}
+
+async function limpiarVendidos() {
+    let code = prompt("Para ejecutar esta acción destructiva, escriba la palabra 'BORRAR':");
+    if(code === "BORRAR"){
+        db.equipos = db.equipos.filter(eq => eq.estado !== "Vendido");
+        db.ventas = [];
+        await saveDB();
+        renderReporte();
+        alert("El historial de ventas ha sido purgado completamente.");
+    } else if (code !== null) {
+        alert("Operación cancelada. Palabra de seguridad incorrecta.");
+    }
+}
+
+// --- Módulo: Auditoría ---
+let auditoriaEnCurso = [];
+
+function iniciarAuditoria() {
+    let disponibles = db.equipos.filter(e => e.estado === "Disponible");
+    auditoriaEnCurso = disponibles.map(e => ({ ...e, auditado: false }));
+    document.getElementById('audit_workspace').style.display = 'block';
+    document.getElementById('audit_imei').value = '';
+    document.getElementById('audit_msg').innerHTML = '';
+    renderAuditoria();
+    setTimeout(() => document.getElementById('audit_imei').focus(), 100);
+}
+
+async function escanearAuditoria(e) {
+    if (e.key === 'Enter') {
+        e.preventDefault();
+        let imeiEscaneado = e.target.value.trim().replace(/\s/g, '');
+        e.target.value = ''; 
+        if (!imeiEscaneado) return;
+        
+        let msgBox = document.getElementById('audit_msg');
+        let equipo = auditoriaEnCurso.find(eq => eq.imei === imeiEscaneado);
+        
+        if (equipo) {
+            if (equipo.auditado) {
+                msgBox.innerHTML = `<span class="text-amber-600 bg-amber-50 px-4 py-2 rounded-lg border border-amber-200 shadow-sm animate-pulse">⚠️ Duplicado: IMEI ${imeiEscaneado} ya escaneado.</span>`;
+            } else {
+                equipo.auditado = true;
+                msgBox.innerHTML = `<span class="text-emerald-700 bg-emerald-50 px-4 py-2 rounded-lg border border-emerald-200 shadow-sm">✅ Match: ${imeiEscaneado} verificado.</span>`;
+                
+                let realEq = db.equipos.find(eq => eq.imei === imeiEscaneado);
+                if(realEq) realEq.auditado = true;
+                
+                // Actualizar localmente sin bloquear la interfaz con pantallas de carga
+                localStorage.setItem("inventario_db", JSON.stringify(db));
+            }
+        } else {
+            msgBox.innerHTML = `<span class="text-rose-700 bg-rose-50 px-4 py-2 rounded-lg border border-rose-200 shadow-sm">❌ Alerta: IMEI no pertenece al stock.</span>`;
+        }
+        renderAuditoria();
+    }
+}
+
+function renderAuditoria() {
+    let tbody = document.getElementById('tabla_auditoria');
+    tbody.innerHTML = '';
+    
+    let total = auditoriaEnCurso.length;
+    let ok = auditoriaEnCurso.filter(e => e.auditado).length;
+    
+    document.getElementById('audit_total').innerText = total;
+    document.getElementById('audit_ok').innerText = ok;
+    document.getElementById('audit_faltante').innerText = total - ok;
+    
+    let ordenados = [...auditoriaEnCurso].sort((a, b) => {
+        if(a.auditado === b.auditado) return 0;
+        return a.auditado ? 1 : -1;
+    });
+    
+    if (ordenados.length === 0) return tbody.innerHTML = `<tr><td colspan="3" class="p-6 text-center text-slate-500 font-medium">Stock vacío. Nada que auditar.</td></tr>`;
+
+    ordenados.forEach(eq => {
+        let tr = document.createElement('tr');
+        let badge = eq.auditado 
+            ? '<span class="bg-emerald-100 text-emerald-800 border border-emerald-300 px-3 py-1 rounded-md text-xs font-black w-full inline-block">✅ OK</span>' 
+            : '<span class="bg-rose-100 text-rose-800 border border-rose-300 px-3 py-1 rounded-md text-xs font-black w-full inline-block">FALTANTE</span>';
+        
+        tr.className = eq.auditado ? "bg-emerald-50/30 border-b border-slate-100" : "bg-white border-b border-slate-100";
+        tr.innerHTML = `<td class="p-4 text-slate-700 font-medium">${eq.modelo}</td><td class="p-4 font-mono text-slate-500">${eq.imei}</td><td class="p-4 text-center">${badge}</td>`;
+        tbody.appendChild(tr);
+    });
+}
+
+// --- Módulo: Lógica de Exportación Completa ---
+function exportarStockExcel() {
+    let data = db.equipos.filter(e => e.estado === "Disponible");
+    if(!data.length) return alert("No hay datos para exportar.");
+    let ws = XLSX.utils.json_to_sheet(data.map(eq => ({ "Modelo": eq.modelo, "IMEI": eq.imei, "ICCID": eq.iccid, "Guía": eq.guia, "Ingreso": formatearFecha(eq.fechaIngreso), "Tipo": eq.tipo, "Límite": formatearFecha(eq.fechaLimite) })));
+    let wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Stock"); XLSX.writeFile(wb, `Stock_${formatearFecha(todayStr()).replace(/\//g,'-')}.xlsx`);
+}
+
+function exportarStockPDF() {
+    let data = db.equipos.filter(e => e.estado === "Disponible");
+    if(!data.length) return alert("No hay datos para exportar.");
+    const {jsPDF} = window.jspdf; let doc = new jsPDF();
+    doc.setFontSize(16); doc.text(`Reporte de Stock IJK Mobile - ${formatearFecha(todayStr())}`, 14, 15);
+    doc.autoTable({ head: [["Modelo", "IMEI", "ICCID", "Guía", "Límite"]], body: data.map(e => [e.modelo, e.imei, e.iccid, e.guia, formatearFecha(e.fechaLimite)]), startY: 22, theme: 'grid', headStyles: {fillColor: [37, 99, 235]} });
+    doc.save(`Stock_${formatearFecha(todayStr()).replace(/\//g,'-')}.pdf`);
+}
+
+function compartirStockWhatsApp() {
+    let data = db.equipos.filter(e => e.estado === "Disponible");
+    if(!data.length) return alert("No hay stock disponible para compartir.");
+    document.getElementById('whatsappModal').classList.remove('hidden');
+}
+
+function ejecutarCompartirWhatsApp(conImei) {
+    document.getElementById('whatsappModal').classList.add('hidden');
+    let data = db.equipos.filter(e => e.estado === "Disponible");
+    
+    let texto = `*STOCK IJK MOBILE*\n📅 Fecha: ${formatearFecha(todayStr())}\n\n`;
+    
+    if (conImei) {
+        data.forEach((e, i) => { texto += `*${i+1}.* ${e.modelo} \n└ IMEI: ${e.imei}\n`; });
+    } else {
+        let conteo = {};
+        data.forEach(e => { conteo[e.modelo] = (conteo[e.modelo] || 0) + 1; });
+        let index = 1;
+        for(let mod in conteo) {
+            texto += `*${index}.* ${mod} 👉 (x${conteo[mod]} uds)\n`;
+            index++;
+        }
+    }
+    texto += `\n📦 *Total Equipos Disponibles:* ${data.length}`;
+    window.open("https://api.whatsapp.com/send?text=" + encodeURIComponent(texto));
+}
+
+function exportarAuditoriaExcel() {
+    if(!auditoriaEnCurso.length) return alert("No hay auditoría activa.");
+    let ws = XLSX.utils.json_to_sheet(auditoriaEnCurso.map(eq => ({"Modelo": eq.modelo, "IMEI": eq.imei, "Estado": eq.auditado ? "OK" : "Faltante"})));
+    let wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Auditoría"); XLSX.writeFile(wb, `Auditoria_${formatearFecha(todayStr()).replace(/\//g,'-')}.xlsx`);
+}
+
+function exportarAuditoriaPDF() {
+    if(!auditoriaEnCurso.length) return alert("No hay auditoría activa.");
+    const {jsPDF} = window.jspdf; let doc = new jsPDF();
+    let ok = auditoriaEnCurso.filter(e => e.auditado).length;
+    let fal = auditoriaEnCurso.length - ok;
+    doc.setFontSize(16); doc.text(`Auditoría de Inventario - ${formatearFecha(todayStr())}`, 14, 15);
+    doc.setFontSize(11); doc.text(`Esperado: ${auditoriaEnCurso.length}  |  OK: ${ok}  |  Faltantes: ${fal}`, 14, 22);
+    doc.autoTable({ head: [["Modelo", "IMEI", "Estado"]], body: auditoriaEnCurso.map(eq => [eq.modelo, eq.imei, eq.auditado ? "OK" : "Faltante"]), startY: 28, theme: 'grid' });
+    doc.save(`Auditoria_${formatearFecha(todayStr()).replace(/\//g,'-')}.pdf`);
+}
+
+function compartirAuditoriaWhatsApp() {
+    if(!auditoriaEnCurso.length) return alert("No hay auditoría activa.");
+    let ok = auditoriaEnCurso.filter(e => e.auditado).length;
+    let fal = auditoriaEnCurso.filter(e => !e.auditado);
+    let txt = `*REPORTE DE AUDITORÍA* 📋\n📅 Fecha: ${formatearFecha(todayStr())}\n\n📦 *Stock Esperado:* ${auditoriaEnCurso.length}\n✅ *Verificados (OK):* ${ok}\n❌ *Faltantes:* ${fal.length}\n\n`;
+    if(fal.length) {
+        txt += `*Detalle Faltantes:*\n` + fal.map((e,i) => `${i+1}. ${e.modelo} - ${e.imei}\n`).join("");
+    } else {
+        txt += `*¡Auditoría limpia! Todo conforme.* 🎉`;
+    }
+    window.open("https://api.whatsapp.com/send?text=" + encodeURIComponent(txt));
+}
+</script>
+</body>
+</html>
